@@ -26,6 +26,13 @@ fn get_chip_id() -> String {
     )
 }
 
+// Global storage for geolocation data (fetched once at startup)
+static GEOLOCATION: Mutex<Option<esp32_water_meter::geolocation::GeoLocation>> = Mutex::new(None);
+
+// Global storage for WiFi scan results (captured once at startup)
+static WIFI_SCAN: Mutex<Option<Vec<esp32_water_meter::geolocation::WifiScanResult>>> =
+    Mutex::new(None);
+
 fn main() -> anyhow::Result<()> {
     // Initialize ESP-IDF system services
     sys::link_patches();
@@ -82,11 +89,45 @@ fn main() -> anyhow::Result<()> {
             Ok(mut wifi) => {
                 log::info!("✅ WiFi manager created");
 
-                // Disconnect immediately for on-demand usage
+                // Fetch geolocation and WiFi scan while connected (one-time startup data)
+                let geolocation = match esp32_water_meter::geolocation::fetch_geolocation() {
+                    Ok(geo) => {
+                        log::info!(
+                            "✅ Geolocation: {}, {} ({:.4}, {:.4})",
+                            geo.city,
+                            geo.region_code,
+                            geo.latitude,
+                            geo.longitude
+                        );
+                        Some(geo)
+                    }
+                    Err(e) => {
+                        log::warn!("⚠️  Geolocation fetch failed: {:?}", e);
+                        None
+                    }
+                };
+
+                let wifi_scan_results =
+                    match esp32_water_meter::geolocation::scan_wifi_networks(&mut wifi) {
+                        Ok(results) => {
+                            log::info!("✅ WiFi scan: {} networks", results.len());
+                            Some(results)
+                        }
+                        Err(e) => {
+                            log::warn!("⚠️  WiFi scan failed: {:?}", e);
+                            None
+                        }
+                    };
+
+                // Disconnect for on-demand usage
                 log::info!("🔌 Disconnecting WiFi (will reconnect on-demand for MQTT publish)");
                 if let Err(e) = wifi.disconnect() {
                     log::warn!("⚠️  WiFi disconnect failed: {:?}", e);
                 }
+
+                // Store geolocation and WiFi scan globally for MQTT payloads
+                *GEOLOCATION.lock().unwrap() = geolocation;
+                *WIFI_SCAN.lock().unwrap() = wifi_scan_results;
 
                 Some(Arc::new(Mutex::new(wifi)))
             }
@@ -417,7 +458,11 @@ fn main() -> anyhow::Result<()> {
             ("unknown".to_string(), "unknown".to_string())
         };
 
-        let payload = serde_json::json!({
+        // Get cached geolocation and WiFi scan data (fetched once at startup)
+        let geo_data = GEOLOCATION.lock().unwrap().clone();
+        let wifi_scan_data = WIFI_SCAN.lock().unwrap().clone();
+
+        let mut payload = serde_json::json!({
             "timestamp": timestamp_str,
             "chip_id": chip_id,
             "wifi_mac": wifi_mac,
@@ -429,6 +474,30 @@ fn main() -> anyhow::Result<()> {
             "corrupted": corrupted,
             "count": *counter,
         });
+
+        // Add geolocation if available
+        if let Some(geo) = geo_data {
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert(
+                    "geolocation".to_string(),
+                    serde_json::json!({
+                        "city": geo.city,
+                        "region": geo.region_code,
+                        "country": geo.country_code,
+                        "latitude": geo.latitude,
+                        "longitude": geo.longitude,
+                        "timezone": geo.timezone,
+                    }),
+                );
+            }
+        }
+
+        // Add WiFi scan results if available
+        if let Some(wifi_results) = wifi_scan_data {
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert("wifi_networks".to_string(), serde_json::json!(wifi_results));
+            }
+        }
 
         if let Ok(json_str) = serde_json::to_string(&payload) {
             match mqtt_client.publish(

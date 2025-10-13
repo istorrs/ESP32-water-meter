@@ -3,6 +3,7 @@
 //! This library provides modules for ESP32-based water meter MTU communication.
 
 pub mod cli;
+pub mod geolocation;
 pub mod led;
 pub mod meter;
 pub mod mqtt;

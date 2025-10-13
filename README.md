@@ -33,6 +33,8 @@ Both apps feature interactive serial CLI control over UART0 (115200 baud, USB-C 
 - **Per-device MQTT control**: Device-specific and broadcast control topics
 - **Remote configuration**: Change baud rate, UART format, trigger reads via MQTT
 - **Device identification**: Unique chip_id, WiFi MAC, and IP in every message
+- **Geolocation**: Automatic IP-based geolocation (city, lat/lon, timezone) fetched at startup
+- **WiFi Network Scan**: Top 10 nearby networks captured at startup for location context
 
 ### Meter App Features
 - GPIO interrupt-based clock detection (rising edge)

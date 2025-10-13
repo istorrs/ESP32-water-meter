@@ -16,10 +16,11 @@ Example for device with chip_id `24:0a:c4:12:34:56`:
 
 ## Data Payload Format
 
-Each meter reading published to `istorrs/mtu/data` includes device identification:
+Each meter reading published to `istorrs/mtu/data` includes device identification and location context:
 
 ```json
 {
+  "timestamp": "2025-10-13T14:32:15Z",
   "chip_id": "24:0a:c4:12:34:56",
   "wifi_mac": "24:0a:c4:12:34:57",
   "wifi_ip": "192.168.1.119",
@@ -29,11 +30,32 @@ Each meter reading published to `istorrs/mtu/data` includes device identificatio
   "cycles": 15,
   "successful": 2,
   "corrupted": 0,
-  "count": 5
+  "count": 5,
+  "geolocation": {
+    "city": "Hartford",
+    "region": "CT",
+    "country": "US",
+    "latitude": 41.7658,
+    "longitude": -72.6734,
+    "timezone": "America/New_York"
+  },
+  "wifi_networks": [
+    {
+      "ssid": "HomeNetwork",
+      "signal_strength": -42,
+      "channel": 6
+    },
+    {
+      "ssid": "NeighborWiFi",
+      "signal_strength": -67,
+      "channel": 11
+    }
+  ]
 }
 ```
 
 **Device Identification Fields**:
+- `timestamp` - ISO 8601 timestamp when message was published
 - `chip_id` - ESP32 base MAC address from eFuse (unique identifier, persists across reboots)
 - `wifi_mac` - WiFi station MAC address (may differ from chip_id)
 - `wifi_ip` - Current IP address assigned by DHCP
@@ -46,6 +68,24 @@ Each meter reading published to `istorrs/mtu/data` includes device identificatio
 - `successful` - Number of successful reads
 - `corrupted` - Number of corrupted reads (frame errors)
 - `count` - Sequential message counter
+
+**Location Context Fields** (fetched once at startup, optional):
+- `geolocation` - IP-based geolocation from ipapi.co (approximate location)
+  - `city` - City name
+  - `region` - State/region code
+  - `country` - Country code (ISO 3166-1 alpha-2)
+  - `latitude` - Latitude in decimal degrees
+  - `longitude` - Longitude in decimal degrees
+  - `timezone` - IANA timezone identifier
+- `wifi_networks` - Top 10 nearby WiFi networks by signal strength (for location fingerprinting)
+  - `ssid` - Network name (or `<hidden>` if SSID broadcast disabled)
+  - `signal_strength` - RSSI in dBm (closer to 0 = stronger signal)
+  - `channel` - WiFi channel number
+
+**Notes**:
+- `geolocation` and `wifi_networks` are optional fields, only present if successfully fetched at startup
+- Location data is cached and included in all subsequent MQTT messages (device is assumed stationary)
+- WiFi scan excludes the connected network and captures only the top 10 by signal strength
 
 ## Message Formats
 
