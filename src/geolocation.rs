@@ -29,14 +29,20 @@ pub struct WifiScanResult {
 pub fn fetch_geolocation() -> Result<GeoLocation> {
     log::info!("📍 Fetching geolocation from ipapi.co...");
 
-    // Use esp-idf HTTP client
+    // Use esp-idf HTTP client with TLS
     use esp_idf_svc::http::client::{Configuration, EspHttpConnection};
 
-    let http_config = Configuration::default();
+    // Use default CA bundle for HTTPS
+    let http_config = Configuration {
+        use_global_ca_store: true,
+        crt_bundle_attach: Some(esp_idf_svc::sys::esp_crt_bundle_attach),
+        ..Default::default()
+    };
+
     let mut client = EspHttpConnection::new(&http_config)?;
 
-    // Make HTTP GET request
-    let url = "http://ipapi.co/json";
+    // Make HTTPS GET request
+    let url = "https://ipapi.co/json";
     client.initiate_request(
         esp_idf_svc::http::Method::Get,
         url,
