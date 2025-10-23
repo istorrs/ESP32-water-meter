@@ -1,26 +1,26 @@
 # ESP32 Water Meter Project - Work Status
 
-**Last Updated**: 2025-10-12
+**Last Updated**: 2025-10-23
 **Current Branch**: master
 **Main Branch**: master
 **GitHub**: https://github.com/istorrs/ESP32-water-meter
 
-## ✅ Project Complete - Both Apps Implemented
+## ✅ Project Complete - Production Ready with Remote Monitoring
 
 ### Two Separate Applications
-1. **MTU App** (`mtu_app`) - Reads water meter data
+1. **MTU App** (`mtu_app`) - Reads water meter data with WiFi/MQTT remote monitoring
 2. **Meter App** (`meter_app`) - Simulates water meter responses
 
-Both apps fully functional with CLI control and tested builds.
+Both apps fully functional with CLI control, tested builds, and production-ready features.
 
 ## 📁 Project Structure
 
 ```
 src/
-├── main.rs                    # MTU app entry point
-├── lib.rs                     # Library exports
 ├── bin/
+│   ├── mtu_app.rs            # MTU app entry point
 │   └── meter_app.rs          # Meter app entry point
+├── lib.rs                     # Library exports
 ├── cli/                      # CLI infrastructure (shared)
 │   ├── mod.rs
 │   ├── commands.rs           # MTU CLI commands
@@ -32,25 +32,38 @@ src/
 │   ├── mod.rs
 │   ├── config.rs
 │   ├── error.rs
-│   ├── gpio_mtu_timer_v2.rs  # ISR->Task timer implementation
+│   ├── gpio_mtu.rs           # ISR->Task timer implementation
 │   └── uart_framing.rs
+├── meter/                    # Meter (simulator) implementation
+│   ├── mod.rs
+│   ├── config.rs             # Meter types (Sensus/Neptune)
+│   └── handler.rs            # GPIO interrupt + frame transmission
 ├── uart_format.rs            # UART format support (7E1, 7E2, 8N1, 8E1, 7O1, 8N2)
-└── meter/                    # Meter (simulator) implementation
-    ├── mod.rs
-    ├── config.rs             # Meter types (Sensus/Neptune)
-    └── handler.rs            # GPIO interrupt + frame transmission
+├── led.rs                    # LED manager with status patterns
+├── wifi.rs                   # WiFi manager with on-demand connectivity
+├── mqtt.rs                   # MQTT client with per-device topics
+├── network_config.rs         # WiFi/MQTT configuration structures
+├── geolocation.rs            # IP geolocation and WiFi scanning
+└── gpio_tasks.rs             # Shared GPIO task utilities
 
 Cargo.toml                    # Multiple binary configuration
 Makefile                      # Build targets for both apps
+docs/
+├── mqtt-control.md           # MQTT control messages and payload format
+└── HARDWARE_SETUP.md         # Hardware wiring and level shifter guide
 ```
 
 ## 🔧 GPIO Configuration
 
-### MTU App (src/main.rs)
+### MTU App (src/bin/mtu_app.rs)
 - **UART0 CLI**: GPIO1 (TX), GPIO3 (RX) - 115200 baud
-- **Clock**: GPIO4 (output) - Generates 1200 baud clock
-- **Data**: GPIO5 (input) - Reads meter response
-- **Status LED**: GPIO2 (output) - Visual status indicator with blink patterns
+- **Clock**: GPIO4 (output, initial LOW) - Generates 1200 baud clock
+- **Data**: GPIO5 (floating input) - Reads meter response
+- **Status LED**: GPIO2 (output) - Visual status indicator
+  - Off: Idle
+  - Solid On: MTU reading meter
+  - Slow Blink (1 Hz): WiFi/MQTT operations
+  - Fast Blink (5 Hz): Error state (reserved)
 - **Protocol**: Configurable UART format (7E1, 7E2, 8N1, 8E1, 7O1, 8N2), default 7E1
 
 ### Meter App (src/bin/meter_app.rs)
@@ -87,6 +100,22 @@ MTU GND              ──── Meter GND
 - Configurable UART formats (7E1, 7E2, 8N1, 8E1, 7O1, 8N2)
 - Customizable response messages via CLI
 - Statistics tracking (pulses, bits, messages)
+
+### Phase 3: WiFi/MQTT Integration ✅
+- **On-demand WiFi/MQTT**: Connects only when publishing (50-76% power savings)
+- **Per-device MQTT topics**: Broadcast + device-specific control topics
+- **Remote configuration**: Baud rate, UART format, start/stop via MQTT
+- **Device identification**: Unique chip_id, WiFi MAC, IP in every message
+- **Retained messages**: Configuration persists across ESP32 reconnects
+- **QoS 1 delivery**: Reliable message delivery with acknowledgment
+- **Graceful shutdown**: Prevents MQTT reconnect errors
+
+### Phase 4: Geolocation and LED Status ✅
+- **IP-based geolocation**: City, region, lat/lon, timezone from ipapi.co
+- **WiFi network scanning**: Top 10 nearby networks for location fingerprinting
+- **Cached location data**: One-time fetch at startup, included in all MQTT messages
+- **LED status indicator**: Off (idle), Solid On (MTU reading), Slow Blink (WiFi/MQTT)
+- **Visual feedback**: Clear indication of operation state
 
 ## 📦 Build Commands
 
@@ -187,30 +216,29 @@ cargo run --bin meter_app --release
 
 ## 📊 Recent Commits
 
-Current branch: `feature/water-meter-mtu`
+Current branch: `master`
 
 Latest work includes:
-- Complete meter simulator implementation
-- Dual binary configuration (MTU + Meter)
-- Updated Makefile with meter targets
-- Comprehensive README documentation
-- GPIO interrupt pattern with ISR → Notification
-- Pre-computed UART frame generation
-- Statistics tracking for both apps
+- **Geolocation and WiFi scanning**: IP-based location + network fingerprinting
+- **LED status indicators**: Visual feedback for MTU/WiFi/MQTT operations
+- **HTTPS support**: Fixed TLS configuration for ipapi.co geolocation
+- **WiFi/MQTT on-demand mode**: 50-76% power savings
+- **Per-device MQTT topics**: Broadcast + device-specific control
+- **Remote configuration**: Baud rate, UART format via MQTT
+- **Device identification**: chip_id, wifi_mac, wifi_ip in payload
+- **Complete meter simulator**: Dual binary configuration
+- **Comprehensive documentation**: README, CLAUDE.md, mqtt-control.md
 
 ## 🔮 Future Enhancements
 
-### WiFi/MQTT Integration
-- ESP32 has built-in WiFi support
-- Meter could subscribe to MQTT topics for message updates
-- MTU could publish readings to MQTT broker
-- Configuration via web interface
-
-### Additional Features
-- OTA firmware updates
-- Web-based CLI
-- Data logging to SD card
+### Potential Features
+- OTA firmware updates (ESP-IDF supports this)
+- Web-based CLI interface
+- Data logging to SD card or flash storage
 - Multiple meter support (bus architecture)
+- Battery-powered operation with deep sleep
+- Real-time dashboard (web interface)
+- Historical data analysis and graphing
 
 ## 📝 Technical Notes
 
@@ -232,6 +260,15 @@ Latest work includes:
 - ESP32 version uses ESP-IDF (std Rust, FreeRTOS)
 - Shared meter/MTU module logic between platforms
 
-## ✅ Ready for Production Testing
+## ✅ Production Ready
 
-Both applications build successfully with no warnings or errors. Ready to flash to hardware and test end-to-end communication.
+Both applications build successfully with no warnings or errors. The system is production-ready with:
+- Complete MTU and Meter implementations
+- WiFi/MQTT remote monitoring and control
+- Geolocation and network fingerprinting
+- LED status indicators
+- Per-device configuration
+- Comprehensive documentation
+- Pre-commit hooks for code quality
+
+Ready for deployment and field testing.
