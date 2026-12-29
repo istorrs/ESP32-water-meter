@@ -439,9 +439,9 @@ fn main() -> anyhow::Result<()> {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default();
         let timestamp_str =
-            chrono::DateTime::from_timestamp(now.as_secs() as i64, now.subsec_nanos())
-                .map(|dt| dt.to_rfc3339())
-                .unwrap_or_else(|| "<unknown>".to_string());
+            jiff::Timestamp::new(now.as_secs() as i64, now.subsec_nanos() as i32)
+                .map(|ts| ts.to_string())
+                .unwrap_or_else(|_| "<unknown>".to_string());
 
         // Step 7: Publish MTU data with device identification and timestamp
         let chip_id = get_chip_id();
